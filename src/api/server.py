@@ -37,6 +37,7 @@ from pydantic import BaseModel, Field
 
 from src.agent.completion import CompletionService
 from src.agent.session_manager import get_session_manager
+from src.api.local_guard import LocalOnlyGuard
 from src.api.session import PearlSession, PendingPlanError, register_loop
 from src.api.tenancy import (
     LOCAL_USER,
@@ -57,6 +58,11 @@ from src.tools.checkpoints import CheckpointError
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Pearl AI", version="1.2.0-beta")
+
+# Refuse requests a web page in the user's browser can send to a local,
+# unauthenticated server (cross-site POSTs, DNS rebinding). Inert once
+# tokens are configured or the instance is public; see local_guard.py.
+app.add_middleware(LocalOnlyGuard)
 
 # The workspace every session is built against. Set at startup.
 _session: PearlSession | None = None

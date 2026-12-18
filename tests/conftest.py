@@ -56,6 +56,20 @@ def _isolated_pearl_home(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _allow_testclient_host(monkeypatch):
+    """
+    Let Starlette's `TestClient` through the local-server Host check.
+
+    The client addresses every request to the host `testserver`, which is
+    not a local name, so `LocalOnlyGuard` would refuse the whole API test
+    suite. Allowing that one name here keeps those tests about what they
+    are about. `tests/test_api_local_guard.py` removes it again, so the
+    guard itself is tested with the real defaults.
+    """
+    monkeypatch.setenv("PEARL_ALLOWED_HOSTS", "testserver")
+
+
+@pytest.fixture(autouse=True)
 def _clean_workspace_root():
     """
     Clear the thread-local workspace root before and after every test.
