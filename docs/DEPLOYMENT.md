@@ -57,6 +57,16 @@ Keep the listener on localhost. An unauthenticated Pearl on a reachable
 port is a remote shell for anyone who finds it. If you put it behind a
 reverse proxy, set `PEARL_AUTH_TOKENS` in the same change — not after.
 
+Without tokens, Pearl only answers requests addressed to `localhost`,
+`127.0.0.1` or `[::1]`, and refuses a state-changing request that a page on
+another origin sent. That stops a web page in your browser from driving it. To
+reach it under another name, such as a forwarded port in a dev container, list
+that name:
+
+```
+PEARL_ALLOWED_HOSTS=my-forwarded-host.example
+```
+
 ---
 
 ## Several users

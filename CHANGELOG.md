@@ -5,6 +5,21 @@ work landed in this repository.
 
 ## [Unreleased]
 
+### Security
+
+- **Web UI: model output could inject script.** The markdown renderer escaped
+  text without escaping quotes, then placed link URLs and the Copy button's
+  payload inside HTML attributes. A reply containing a crafted link, or a
+  fenced code block with a quote in it, added an attacker-chosen event handler
+  to the page, and script on that page can call the approve endpoint. Both
+  sinks now encode quotes, and the renderer has tests that parse its output.
+- **Local server: cross-site and rebinding requests were accepted.** Without
+  tokens, the HTTP API answered any `Host` and ran body-less POSTs such as
+  approve, reject and cancel for a request from any web page. It now refuses
+  non-local hosts and cross-origin state changes (rule AUTH-7). Set
+  `PEARL_ALLOWED_HOSTS` to reach it under another name. Inert when tokens are
+  configured or public mode is on.
+
 ### Sprint 1 — Checkpoint System
 
 Complete checkpoint feature: create, restore, delete, rename, list,

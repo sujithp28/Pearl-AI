@@ -30,7 +30,12 @@ export function renderMd(text) {
   s = s.replace(/__(.+?)__/g,'<strong>$1</strong>');
   s = s.replace(/\*([^*\n]+)\*/g,'<em>$1</em>');
   s = s.replace(/~~(.+?)~~/g,'<del>$1</del>');
-  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
+  // The URL was entity-escaped above, but `he` leaves quotes alone (it
+  // targets element text), and here the URL lands inside a double-quoted
+  // attribute. An unescaped quote would end the attribute and let the
+  // rest of the link text become new attributes, e.g. an onmouseover.
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,
+    (_, label, url) => `<a href="${url.replace(/"/g, '&quot;')}" target="_blank" rel="noopener">${label}</a>`);
   // Paragraphs
   const paras = s.split(/\n{2,}/);
   s = paras.map(p => {
@@ -44,7 +49,11 @@ export function renderMd(text) {
   s = s.replace(/\x00B(\d+)\x00/g, (_,i) => {
     const {lang, code} = blocks[+i];
     const hl = hilight(code, lang);
-    return `<div class="cbw"><div class="cbh"><span class="cb-lang">${esc(lang||'text')}</span><button class="copy-btn" onclick="doCopy(this,${JSON.stringify(code)})">Copy</button></div><pre><code>${hl}</code></pre></div>`;
+    // JSON.stringify makes the code a valid JS string literal, but not a
+    // valid HTML attribute value: its quotes would end onclick="..." early.
+    // esc() turns them into &quot;, which the browser decodes back before
+    // the handler runs, so the copied text is unchanged.
+    return `<div class="cbw"><div class="cbh"><span class="cb-lang">${esc(lang||'text')}</span><button class="copy-btn" onclick="doCopy(this,${esc(JSON.stringify(code))})">Copy</button></div><pre><code>${hl}</code></pre></div>`;
   });
   return s;
 }

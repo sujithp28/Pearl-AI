@@ -327,6 +327,33 @@ by Pearl's validation layer regardless of how the LLM generated it.
 **Rule AUTH-6:** API keys MUST be treated as secrets (Section 4). They are
 never logged, never included in diffs, and never committed.
 
+### 3.5 Local HTTP Server and Web UI
+
+The standalone web UI is served by an HTTP server with no login by default. Any
+process that can reach the port is trusted, so "can reach the port" must mean
+"the user's own software". A web page open in the user's browser is neither, and
+can reach `localhost` through a cross-site request or through DNS rebinding.
+
+**Rule AUTH-7:** While no tokens are configured and the instance is not declared
+public, the server MUST refuse every request whose `Host` header is not a local
+name (`localhost`, `127.0.0.1`, `[::1]`, or a name listed in `PEARL_ALLOWED_HOSTS`),
+and MUST refuse every state-changing request whose `Origin` header is present and
+is not the same origin as its `Host`. A missing or unparseable `Host` is refused.
+The check MUST NOT be weakened to make a client work; add the client's name to
+`PEARL_ALLOWED_HOSTS` or configure tokens instead. Implemented by
+`src/api/local_guard.py`.
+
+**Rule AUTH-8:** Text the model produces is untrusted input to the browser. Any
+value interpolated into an HTML attribute MUST be escaped with `escapeHtml`, which
+encodes quotes. `escapeText` leaves quotes alone and is for element text only.
+`JSON.stringify` output is not attribute-safe and MUST be escaped before it is
+placed in an `onclick` or any other attribute.
+
+The first rule is inert when tokens are configured, because a browser does not send
+a bearer token on its own, and when the instance is public, because a hosted
+deployment is reached by its own hostname. Those modes rely on authentication and
+on the per-user sandbox described in `docs/DEPLOYMENT.md`.
+
 ---
 
 ## 4. Secret Management
