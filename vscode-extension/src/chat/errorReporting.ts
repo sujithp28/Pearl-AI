@@ -21,8 +21,8 @@ export function describeConnectionError(error: unknown): string {
     return (
       "Pearl is taking longer than expected to respond. This usually " +
       "means the model is still generating a reply — wait a moment and " +
-      "try again, or check that your configured LLM provider (e.g. " +
-      "Ollama) is running and reachable."
+      "try again, or check that your configured LLM provider is " +
+      "reachable from this machine."
     );
   }
 

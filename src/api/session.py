@@ -146,7 +146,7 @@ class PearlSession:
         never sees a raw context-overflow error from the model.
         """
         # Proactive check before building history so we trim before sending.
-        self._condenser.maybe_condense(self.memory, n_ctx=Settings.LOCAL_MODEL_CTX)
+        self._condenser.maybe_condense(self.memory, n_ctx=Settings.CONTEXT_WINDOW_TOKENS)
 
         history = self.memory.recent_messages(limit=Settings.CHAT_HISTORY_TURNS)
         self.memory.record_turn("user", message)
@@ -365,7 +365,7 @@ class PearlSession:
             # Proactive condensation before adding the new user turn so the
             # token estimate reflects the existing history accurately.
             condense_result = self._condenser.maybe_condense(
-                self.memory, n_ctx=Settings.LOCAL_MODEL_CTX
+                self.memory, n_ctx=Settings.CONTEXT_WINDOW_TOKENS
             )
             if condense_result.condensed:
                 logger.info(

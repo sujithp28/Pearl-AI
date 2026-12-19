@@ -3,9 +3,9 @@
  * (`pearl/chat`, `pearl/planOnly`, `pearl/runAutonomous`,
  * `pearl/approvePatches`, `pearl/rejectPatches`).
  *
- * Local models (the default, privacy-first path) can take anywhere
- * from a few seconds to several minutes depending on hardware and
- * memory pressure — measured directly against this project's own MCP
+ * LLM-backed calls can take anywhere from a few seconds to several
+ * minutes depending on the model, prompt size and provider load —
+ * measured directly against this project's own MCP
  * server: a single `pearl/planOnly` call took ~114s end to end under
  * constrained conditions. `MCPConnection`'s short default (tuned for
  * cheap, non-LLM round trips like `tools/list`) is nowhere near

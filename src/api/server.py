@@ -25,7 +25,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import sys
 import threading
 from pathlib import Path
 from typing import Any, AsyncIterator
@@ -177,31 +176,26 @@ def check_model_ready() -> str | None:
     """
     Return why the configured model cannot serve requests, or None.
 
-    A server whose interpreter lacks llama-cpp-python starts cleanly,
-    serves the UI, and reports "Connected" — then fails every single
-    request. Reporting that up front turns a healthy-looking server that
-    silently does nothing into an obvious, explained problem.
+    A server with no provider credentials starts cleanly, serves the UI,
+    and would report "Connected" — then fail every single request.
+    Reporting that up front turns a healthy-looking server that silently
+    does nothing into an obvious, explained problem.
 
-    Only checks local inference: a remote provider's credentials cannot
-    be validated without spending a real API call, which is not
-    something a status poll should do.
+    Only checks that credentials are *present*: whether a hosted
+    provider accepts them cannot be known without spending a real API
+    call, which is not something a status poll should do.
     """
     from src.config.settings import Settings
 
     provider = Settings.LLM_PROVIDER.lower()
-    if provider != "pearl" or Settings.PEARL_INFERENCE_API_KEY:
-        return None  # remote — nothing checkable for free
+    if provider == "scripted" or _provider_configured(provider):
+        return None
 
-    try:
-        import llama_cpp  # noqa: F401
-    except ImportError:
-        return (
-            "llama-cpp-python is not importable in the Python running "
-            f"Pearl ({sys.executable}). If it is installed elsewhere, this "
-            "is the wrong interpreter — start Pearl with "
-            "`python -m src.api`."
-        )
-    return None
+    return (
+        f"No credentials are configured for the {_provider_display(provider)} "
+        "provider. Add its API key to your .env file (see .env.example), "
+        "or choose another provider in Settings, then restart Pearl."
+    )
 
 
 @app.get("/api/status")
@@ -701,23 +695,11 @@ def _provider_display(name: str) -> str:
     return _PROVIDER_DISPLAY.get(name, name.title())
 
 
-def _local_inference_available() -> bool:
-    """True when llama-cpp-python is importable (local model can run)."""
-    try:
-        import llama_cpp  # noqa: F401
-
-        return True
-    except ImportError:
-        return False
-
-
 def _provider_configured(name: str) -> bool:
     from src.config.settings import Settings
 
     if name == "pearl":
-        # Pearl is always "configured": either via explicit key (remote)
-        # or via local inference (auto-downloaded model, no key needed).
-        return bool(Settings.PEARL_INFERENCE_API_KEY) or _local_inference_available()
+        return bool(Settings.PEARL_INFERENCE_API_KEY)
     if name == "openai":
         return bool(Settings.OPENAI_API_KEY)
     if name in ("anthropic", "claude"):
@@ -735,9 +717,7 @@ def _provider_model(name: str) -> str | None:
     from src.config.settings import Settings
 
     if name == "pearl":
-        if Settings.PEARL_INFERENCE_API_KEY:
-            return Settings.PEARL_INFERENCE_CHAT_MODEL
-        return Settings.LOCAL_MODEL_FILE  # local model filename shown as the model
+        return Settings.PEARL_INFERENCE_CHAT_MODEL
     return {
         "openai": Settings.OPENAI_MODEL,
         "anthropic": Settings.ANTHROPIC_MODEL,
@@ -764,9 +744,7 @@ async def provider_info() -> JSONResponse:
     try:
         from src.llm.router import ModelRouter
 
-        roles = ModelRouter().describe()
-        payload["profile"] = roles.pop("profile", "")
-        payload["roles"] = roles
+        payload["roles"] = ModelRouter().describe()
     except Exception as exc:
         logger.warning("Could not describe model routing: %s", exc)
     return JSONResponse(payload)
@@ -825,8 +803,8 @@ async def complete(req: CompleteRequest) -> JSONResponse:
     reason. A caller polling this on every keystroke must not have to
     handle exceptions to keep working.
 
-    Runs in a worker thread: local inference is a blocking CPU call, and
-    holding the event loop through it would stall every other request.
+    Runs in a worker thread: the provider call is blocking network I/O,
+    and holding the event loop through it would stall every other request.
     """
     result = await asyncio.to_thread(
         _completion_service.complete,

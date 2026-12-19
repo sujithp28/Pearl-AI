@@ -1,8 +1,8 @@
 """
 Provider backend for any OpenAI-compatible chat completions API:
-OpenAI itself, OpenRouter, local endpoints (LM Studio, llama.cpp, etc.),
-and any other OpenAI-compatible endpoint all speak this same wire protocol,
-so they share one implementation.
+OpenAI itself, OpenRouter, and any other hosted OpenAI-compatible endpoint
+(the `custom` provider) all speak this same wire protocol, so they share
+one implementation.
 """
 
 from __future__ import annotations

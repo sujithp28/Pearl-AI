@@ -33,9 +33,7 @@ RETRY_BASE_DELAY = 1.0
 _AUTH_ERROR_MESSAGE = (
     "Pearl's model provider rejected the configured credentials.\n"
     "Check the API key for your selected provider in your .env file, "
-    "then restart.\n"
-    "Pearl also runs with no key at all: unset PEARL_LLM_PROVIDER to "
-    "use the local model."
+    "then restart."
 )
 
 #: Granularity of the interruptible retry-backoff wait — see
@@ -273,10 +271,9 @@ class LLMClient:
         Built for inline code completion: `generate()`'s chat framing
         makes an instruct model respond *about* a code fragment (often
         refusing it outright) rather than continuing it. This calls
-        `provider.complete_raw()`, which for `LocalInferenceProvider`
-        uses llama.cpp's real completion API; other providers fall back
-        to a best-effort single-turn instruction (see
-        `LLMProvider.complete_raw`'s default).
+        `provider.complete_raw()`; a provider with a native text-completion
+        endpoint can override it, and the rest fall back to a best-effort
+        single-turn instruction (see `LLMProvider.complete_raw`'s default).
 
         No retry/backoff: autocomplete callers need to fail fast and
         move on, not spend the completion's latency budget retrying.

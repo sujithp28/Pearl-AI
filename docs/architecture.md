@@ -110,7 +110,7 @@ for installation and usage; this is the "how it fits together" reference.
 | `src/repository/context.py` | `SemanticContextBuilder` — the single retrieval implementation: ranks files by relevance and renders them. `src/agent/context_engine.py` budgets and assembles what it returns. |
 | `src/tools/git_tools.py` | Thin, validated wrappers over the `git` CLI (status, diff, log, branch, commit, restore). |
 | `src/memory/workspace_memory.py` | Session-scoped record of files touched, symbols created, and freeform notes. |
-| `src/llm/client.py` | Provider-agnostic LLM client (Ollama/OpenAI/OpenRouter/custom/Claude/Gemini) over the OpenAI-compatible chat API. |
+| `src/llm/client.py` | Provider-agnostic LLM client (Pearl gateway/OpenAI/OpenRouter/custom/Claude/Gemini; hosted APIs only) over the OpenAI-compatible chat API. |
 | `src/config/settings.py` | All environment-driven configuration; loads `.env` relative to its own file location, not `cwd`. |
 | `vscode-extension/src/mcp/` | Spawning and talking to the Python MCP server subprocess from the extension host. |
 | `vscode-extension/src/chat/` | The chat webview, plan/patch approval UI, and execution-state rendering. |

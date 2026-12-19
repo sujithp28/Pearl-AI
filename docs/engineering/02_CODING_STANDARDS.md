@@ -612,9 +612,9 @@ and be grouped by concern with a blank line between groups:
 ```python
 class Settings:
     # LLM provider settings
-    LLM_PROVIDER: str = "ollama"
-    OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
-    DEFAULT_MODEL: str = "qwen2.5-coder:14b"
+    LLM_PROVIDER: str = "pearl"
+    OPENAI_BASE_URL: str = "https://api.openai.com/v1"
+    OPENAI_MODEL: str = "gpt-4o-mini"
 
     # Execution limits
     MAX_ITERATIONS: int = 20
@@ -1227,7 +1227,7 @@ without being passed through every intermediate function.
 
 #### Strategy Pattern
 
-Used by: `BaseProvider` and its implementations (`OllamaProvider`,
+Used by: `BaseProvider` and its implementations (`OpenAICompatibleProvider`,
 `OpenAIProvider`, `AnthropicProvider`, etc.)
 
 Interchangeable algorithms behind a common interface.
@@ -1565,7 +1565,7 @@ MUST NOT connect to real external APIs.
 
 **Rule TEST-9:** Integration tests MUST use the `scripted` LLM provider
 (`PEARL_LLM_PROVIDER=scripted`) for any test that involves planning. This makes them
-deterministic without an Ollama or API dependency.
+deterministic without a network or API-key dependency.
 
 **Rule TEST-10:** The approval invariant MUST have at least one integration test per
 sprint that:

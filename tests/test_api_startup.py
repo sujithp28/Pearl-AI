@@ -11,8 +11,6 @@ the documented command left `_session` as None and every endpoint behind
 from __future__ import annotations
 
 import re
-import sys
-import types
 import uuid
 from pathlib import Path
 
@@ -93,16 +91,17 @@ class TestModelReadiness:
     """
     Reachable is not the same as usable.
 
-    A server whose interpreter lacks llama-cpp-python starts cleanly,
-    serves the UI, and answers /api/status — then fails every real
-    request. The UI showed a healthy green "Connected" throughout, which
-    sent the user hunting through their prompt instead of their setup.
+    A server with no provider credentials starts cleanly, serves the UI,
+    and answers /api/status — then fails every real request. The UI
+    showed a healthy green "Connected" throughout, which sent the user
+    hunting through their prompt instead of their setup.
     """
 
-    def test_status_reports_ready_when_the_model_is_importable(
-        self, uninitialised_app, monkeypatch
-    ):
-        monkeypatch.setitem(sys.modules, "llama_cpp", types.ModuleType("llama_cpp"))
+    def test_pearl_with_a_key_is_ready(self, uninitialised_app, monkeypatch):
+        monkeypatch.setattr("src.config.settings.Settings.LLM_PROVIDER", "pearl")
+        monkeypatch.setattr(
+            "src.config.settings.Settings.PEARL_INFERENCE_API_KEY", "prl-key"
+        )
 
         with TestClient(uninitialised_app.app) as client:
             body = client.get("/api/status").json()
@@ -110,47 +109,48 @@ class TestModelReadiness:
         assert body["model_ready"] is True
         assert body["model_error"] is None
 
-    def test_status_reports_not_ready_without_llama_cpp(
-        self, uninitialised_app, monkeypatch
-    ):
-        import sys
-
-        monkeypatch.setitem(sys.modules, "llama_cpp", None)
+    def test_pearl_without_a_key_is_not_ready(self, uninitialised_app, monkeypatch):
+        """No local model stands in any more: a missing key must be said."""
+        monkeypatch.setattr("src.config.settings.Settings.LLM_PROVIDER", "pearl")
+        monkeypatch.setattr("src.config.settings.Settings.PEARL_INFERENCE_API_KEY", "")
 
         with TestClient(uninitialised_app.app) as client:
             body = client.get("/api/status").json()
 
         assert body["model_ready"] is False
-        assert "wrong interpreter" in body["model_error"]
-        # Names the interpreter, so the user can see which Python is wrong.
-        assert sys.executable in body["model_error"]
+        assert "Pearl" in body["model_error"]
+        assert ".env" in body["model_error"]
 
-    def test_remote_provider_is_not_flagged_unready(
+    def test_other_provider_without_its_key_is_not_ready(
+        self, uninitialised_app, monkeypatch
+    ):
+        monkeypatch.setattr("src.config.settings.Settings.LLM_PROVIDER", "openai")
+        monkeypatch.setattr("src.config.settings.Settings.OPENAI_API_KEY", "")
+
+        with TestClient(uninitialised_app.app) as client:
+            body = client.get("/api/status").json()
+
+        assert body["model_ready"] is False
+        assert "OpenAI" in body["model_error"]
+
+    def test_provider_with_a_key_is_ready_without_an_api_call(
         self, uninitialised_app, monkeypatch
     ):
         """
-        A remote provider needs no local model, and its credentials
-        cannot be validated without spending a real API call — which a
-        status poll must not do.
+        Whether the key is *accepted* cannot be known without spending a
+        real API call — which a status poll must not do — so presence is
+        all that is checked.
         """
-        import sys
-
-        monkeypatch.setitem(sys.modules, "llama_cpp", None)
         monkeypatch.setattr("src.config.settings.Settings.LLM_PROVIDER", "openai")
+        monkeypatch.setattr("src.config.settings.Settings.OPENAI_API_KEY", "sk-test")
 
         with TestClient(uninitialised_app.app) as client:
             body = client.get("/api/status").json()
 
         assert body["model_ready"] is True
 
-    def test_pearl_gateway_is_not_flagged_unready(self, uninitialised_app, monkeypatch):
-        """`pearl` with a gateway key runs remotely — no GGUF involved."""
-        import sys
-
-        monkeypatch.setitem(sys.modules, "llama_cpp", None)
-        monkeypatch.setattr(
-            "src.config.settings.Settings.PEARL_INFERENCE_API_KEY", "prl-key"
-        )
+    def test_scripted_provider_is_always_ready(self, uninitialised_app, monkeypatch):
+        monkeypatch.setattr("src.config.settings.Settings.LLM_PROVIDER", "scripted")
 
         with TestClient(uninitialised_app.app) as client:
             body = client.get("/api/status").json()

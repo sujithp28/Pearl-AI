@@ -86,7 +86,7 @@ executes.
 ┌──────────────────────────────────────────────┼──────────┐
 │  SEMI-TRUSTED ZONE             ▼                        │
 │                                                         │
-│  LLM Providers (Ollama, OpenAI, Anthropic, Gemini)      │
+│  LLM Providers (Pearl, OpenAI, Anthropic, Gemini)       │
 │                                                         │
 │  LLM OUTPUT IS UNTRUSTED DATA. It may reflect:         │
 │  • Content from indexed files (attacker-controlled)     │
@@ -365,7 +365,7 @@ Secrets in Pearl's environment:
 | Secret | Storage | Access path |
 |---|---|---|
 | LLM provider API keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, etc.) | `.env` file, gitignored | `Settings.<KEY_NAME>` |
-| Ollama base URL (may include credentials) | `.env` file | `Settings.OLLAMA_BASE_URL` |
+| Custom provider base URL (may include credentials) | `.env` file | `Settings.CUSTOM_BASE_URL` |
 | CI pipeline secrets (test API keys) | GitHub Secrets | Injected as environment variables |
 | Future: checkpoint signing key | If implemented, see Section 11 | Not implemented yet |
 

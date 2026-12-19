@@ -270,7 +270,7 @@ def _interactive(workspace: Path, auto_yes: bool) -> int:
     roles = ModelRouter().describe()
     print(render.header("Pearl"))
     print(f"  workspace  {render.bold(str(workspace))}")
-    print(f"  profile    {roles.get('profile', '?')}")
+    print(f"  chat       {roles.get('chat', '?')}")
     print(f"  planning   {roles.get('planning', '?')}")
     print(render.dim("\n  '?' for chat mode, 'exit' to quit\n"))
 
