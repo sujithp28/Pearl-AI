@@ -7,9 +7,8 @@ resolved on first access (PEP 562) rather than at import time.
 This package used to import all seven backends eagerly, which meant any
 touch of `src.llm.providers` — including `from .base import LLMProvider`,
 which the client does — loaded the OpenAI SDK, and Anthropic and
-llama.cpp behind it. That cost ~1.9 s, paid on every start, by every
-user, including the zero-config local path that never calls OpenAI at
-all.
+Gemini behind it. That cost was paid on every start, by every user,
+whichever single provider they had actually configured.
 
 Loading a backend is the job of `create_provider()`, which imports the
 one it is about to construct. Adding a backend here means adding a row
@@ -27,8 +26,6 @@ _EXPORTS: dict[str, str] = {
     "OpenAICompatibleProvider": "openai_compatible",
     "PearlInferenceProvider": "pearl_inference",
     "PearlInferenceNotConfiguredError": "pearl_inference",
-    "LocalInferenceProvider": "local_inference",
-    "LocalModelNotReadyError": "local_inference",
     "ClaudeProvider": "claude",
     "GeminiProvider": "gemini",
     "ScriptedProvider": "scripted",
@@ -50,10 +47,6 @@ if TYPE_CHECKING:
     from .claude import ClaudeProvider  # noqa: F401
     from .factory import SUPPORTED_PROVIDERS, create_provider  # noqa: F401
     from .gemini import GeminiProvider  # noqa: F401
-    from .local_inference import (  # noqa: F401
-        LocalInferenceProvider,
-        LocalModelNotReadyError,
-    )
     from .openai_compatible import OpenAICompatibleProvider  # noqa: F401
     from .pearl_inference import (  # noqa: F401
         PearlInferenceNotConfiguredError,

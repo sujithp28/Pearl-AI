@@ -12,6 +12,7 @@ ADRs are immutable. When a decision changes, a new ADR is written that supersede
 |---|---|---|---|
 | [ADR-001](ADR-001-two-process-architecture.md) | Two-Process Architecture: TypeScript Extension + Python Backend | Accepted | 2026-07-26 |
 | [ADR-002](ADR-002-approval-invariant.md) | The Approval Invariant: No Autonomous Write Without Human Approval | Accepted | 2026-07-26 |
+| [ADR-010](ADR-010-remove-local-inference.md) | Remove Local LLM Inference: Hosted Providers Only | Accepted | 2026-12-19 |
 
 ---
 

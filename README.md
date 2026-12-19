@@ -31,14 +31,15 @@ where every step "succeeded" but the tests fail or an unrelated file
 changed — and to feed that back into another planning pass rather than
 reporting done.
 
-**Pearl runs entirely offline by default.** No API keys, no cloud services,
-no data leaving your machine. The default provider downloads a
-[Qwen2.5-1.5B-Instruct Q4\_K\_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF)
-model (~1 GB) on first run and runs it locally via
-[llama-cpp-python](https://github.com/abetlen/llama-cpp-python). Point it at
-OpenAI, Anthropic, Gemini, or OpenRouter instead with one setting, or mix
-both — a fast local model for cheap, frequent work and a stronger remote
-one for planning — via [model profiles](#model-routing).
+**Pearl runs no model on your machine.** Every LLM call goes to a hosted
+API you configure: the default `pearl` provider (an OpenAI-compatible
+gateway, OpenRouter today, set with `PEARL_INFERENCE_API_KEY`), or OpenAI,
+Anthropic, Gemini, OpenRouter, or any OpenAI-compatible endpoint with one
+setting. Different roles can use different models, for example a strong
+one for planning and a cheap one for chat, via
+[model routing](#model-routing). Your code goes only to the provider you
+choose. Local inference was removed; see
+[ADR-010](docs/adr/ADR-010-remove-local-inference.md).
 
 Pearl ships as three surfaces over one Python backend:
 
@@ -56,8 +57,8 @@ per-surface, so a fix or a new tool shows up everywhere at once.
 ## What's New — V2: the reflection loop
 
 Earlier milestones (Synthesizer, repository context, plan-time retry,
-duplicate-write detection, the inference mutex, checkpoints) are unchanged
-and still active; see [`CHANGELOG.md`](CHANGELOG.md) for that history. V2
+duplicate-write detection, checkpoints) are unchanged and still active (the
+inference mutex went with local inference); see [`CHANGELOG.md`](CHANGELOG.md) for that history. V2
 adds the pieces that turn "the tools ran" into "the task is verified done":
 
 - **VerificationEngine wired into every surface** — after approval, the
@@ -81,11 +82,11 @@ adds the pieces that turn "the tools ran" into "the task is verified done":
   bypassing it.
 - **Role-based model routing** (`src/llm/router.py`) — separate model
   tiers for planning, chat, editing, condensation, reflection, and
-  (new) autocomplete and vision, selectable per-role or via one
-  `PEARL_MODEL_PROFILE` setting. See [Model Routing](#model-routing).
+  (new) autocomplete and vision, each selectable per role. See
+  [Model Routing](#model-routing).
 - **Inline completion** — ghost-text suggestions as you type in VS Code,
-  served by a small local model with no API key. See
-  [Inline Completion](#inline-completion).
+  from a fast hosted model you opt into with `PEARL_AUTOCOMPLETE_PROVIDER`.
+  See [Inline Completion](#inline-completion).
 - **Multi-language repository parsing** — Python (AST-based), plus
   regex-based parsers for 12 more languages (JavaScript, TypeScript, Go,
   Rust, Java, C, C++, C#, Ruby, PHP, Swift, Kotlin), all registered by
@@ -125,7 +126,7 @@ adds the pieces that turn "the tools ran" into "the task is verified done":
   threshold the edit fails rather than silently touching the wrong region.
 - **Role-based model routing** — planning, chat, edit, condensation,
   reflection, autocomplete, and vision can each use a different provider
-  and model, configured per-role or via one profile setting.
+  and model, configured per role.
 - **Context management** — a single token-budgeted pipeline (history,
   condensed history, repository context) feeds every planning/chat call.
 - **Persistent sessions** — conversations survive a server restart.
@@ -133,8 +134,6 @@ adds the pieces that turn "the tools ran" into "the task is verified done":
   edited, and learned, fed back into future planning.
 - **Git tools** — status, diff, log, branch, commit, and restore, exposed
   as regular tools the planner can call. Pearl never auto-commits.
-- **Zero-config local inference** — `llama-cpp-python` downloads and runs
-  Qwen2.5-1.5B-Instruct Q4\_K\_M on first use; no API key required.
 - **Any OpenAI-compatible provider** — OpenAI, OpenRouter, or any custom
   endpoint; optional Anthropic and Gemini providers.
 - **MCP server** — the same tool registry, planner, and memory the CLI
@@ -218,20 +217,10 @@ Install Pearl in editable mode:
 pip install -e .
 ```
 
-Install local inference support (downloads the model on first run):
-
-```bash
-pip install -e ".[local]"
-```
-
-If that fails to build, install the prebuilt wheel instead —
-`llama-cpp-python` compiles from source unless it finds one for your
-platform:
-
-```bash
-pip install llama-cpp-python \
-    --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
-```
+Configure a provider: copy `.env.example` to `.env` and set
+`PEARL_INFERENCE_API_KEY` (or choose another provider with
+`PEARL_LLM_PROVIDER` and set its key). Until a key is set, Pearl starts but
+reports "No credentials are configured…" instead of answering.
 
 Optional extras:
 
@@ -242,8 +231,7 @@ pip install -e ".[dev]"       # pytest, ruff, pyflakes — for contributing
 pip install -e ".[all]"       # everything above
 ```
 
-`[all]` and `[local]` both pull `llama-cpp-python`, so both need a
-compiler or the wheel index above. The other extras are pure Python.
+All extras are pure Python; nothing needs a compiler.
 
 ---
 
@@ -276,8 +264,7 @@ approval entirely.
 python -m src.api
 ```
 
-Opens <http://localhost:7474> and downloads the local model (~1 GB) on
-first use. Add `--workspace /path/to/project` to point it elsewhere, or
+Opens <http://localhost:7474>. Add `--workspace /path/to/project` to point it elsewhere, or
 `--port 8000` to change the port.
 
 To run it under a reloading ASGI server instead:
@@ -290,9 +277,8 @@ python -m uvicorn src.api.server:app --reload --port 8000
 > runs under whichever `uvicorn` executable is first on your PATH, which
 > is often an unrelated virtualenv that does not have Pearl's
 > dependencies. The symptom is confusing: Pearl starts, the UI connects,
-> and then every request fails with "llama-cpp-python is required for
-> local inference" even though it is installed — just not in the
-> interpreter that ended up running the server.
+> and then requests fail with an import error for a package that is
+> installed — just not in the interpreter that ended up running the server.
 
 ### Option C — VS Code Extension
 
@@ -318,87 +304,62 @@ compatibility; the CLI above is the recommended terminal client.
 
 ---
 
-## Local Inference (Default)
-
-Pearl's default provider is `pearl` — with no `PEARL_INFERENCE_API_KEY` set,
-this runs **Qwen2.5-1.5B-Instruct Q4\_K\_M** on your CPU via
-`llama-cpp-python`, entirely on-device.
-
-| Property | Value |
-|---|---|
-| Model | Qwen2.5-1.5B-Instruct Q4\_K\_M |
-| Size | ~1 065 MB (downloaded once to `~/.pearl/models/`) |
-| Speed | ~16 tok/s on a mid-range laptop CPU (AVX2) |
-| License | Apache 2.0 |
-| Context | 8 192 tokens |
-| API key | none required |
-
-Override the model via `.env`:
-
-```bash
-LOCAL_MODEL_REPO=Qwen/Qwen2.5-1.5B-Instruct-GGUF
-LOCAL_MODEL_FILE=qwen2.5-1.5b-instruct-q4_k_m.gguf
-```
-
-Up to `PEARL_LOCAL_MAX_LOADED_MODELS` (default 2) distinct local GGUFs can
-be resident at once — e.g. the 1.5B for planning alongside the smaller
-0.5B for autocomplete — each with its own inference lock, so a fast
-autocomplete request is never queued behind a slow planning call on a
-different model.
-
----
-
 ## Model Routing
 
 Different tasks want different models: planning benefits from a strong
-model, autocomplete needs to answer in milliseconds, and chat/condensation
-are cheap enough to run locally even when planning goes remote. Pearl
-routes each of these independently rather than using one model for
-everything.
+model, autocomplete needs to answer in milliseconds, and chat and
+condensation are cheap. Pearl routes each role independently rather than
+using one model for everything.
 
-Set one profile and every role follows it:
+Each role resolves its provider in this order:
 
-```bash
-PEARL_MODEL_PROFILE=auto     # default: local with no key, hybrid with one
-PEARL_MODEL_PROFILE=local    # everything on-device — no key, no network
-PEARL_MODEL_PROFILE=hybrid   # planning/reflection/edit remote, rest local
-PEARL_MODEL_PROFILE=cloud    # everything remote except autocomplete
-```
-
-Autocomplete deliberately never follows a `cloud`/`hybrid` profile into a
-network call — the latency budget for inline completion rules that out —
-and vision has **no local fallback**: no bundled model is multimodal, so
-an unconfigured vision role returns nothing rather than describing an
-image it never saw.
-
-Any role can be pinned individually, which always overrides the profile:
+1. Its own setting (`PEARL_PLANNING_PROVIDER`, `PEARL_EDIT_PROVIDER`, …).
+2. For edit, condenser and reflection: the chat provider
+   (`PEARL_CHAT_PROVIDER`), if set.
+3. `PEARL_LLM_PROVIDER` (default `pearl`).
 
 ```bash
 PEARL_PLANNING_PROVIDER=anthropic
 PEARL_PLANNING_MODEL=claude-sonnet-4-6
-PEARL_CHAT_PROVIDER=pearl               # stays local even under `cloud`
+PEARL_CHAT_PROVIDER=pearl               # cheaper model for chat
 ```
 
-If a remote provider is unreachable, Pearl falls back to the local model
-rather than failing the request (`PEARL_MODEL_FALLBACK_TO_LOCAL=true`,
-the default) — the zero-config guarantee holds even when a cloud provider
-is down.
+Two roles are opt-in and never inherit a provider:
+
+- **Autocomplete** is off until `PEARL_AUTOCOMPLETE_PROVIDER` is set. It
+  fires on nearly every typing pause, so against a hosted API each one is
+  a billable request; it must be a deliberate choice of a fast, cheap model.
+- **Vision** is off until `PEARL_VISION_PROVIDER` is set. An unconfigured
+  vision role refuses image input rather than handing it to a text-only
+  model that would describe an image it never saw.
+
+There is no silent fallback: if a configured provider cannot be built or
+reached, the request fails with that provider's error instead of quietly
+answering from a different model.
 
 ---
 
 ## Inline Completion
 
-Ghost-text suggestions as you type in VS Code, on by default and served
-entirely by a local model — no API key, nothing leaving your machine.
+Ghost-text suggestions as you type in VS Code. **Off until you choose a
+provider for it**, because every suggestion is a request to a hosted API:
+
+```bash
+# .env
+PEARL_AUTOCOMPLETE_PROVIDER=openai
+PEARL_AUTOCOMPLETE_MODEL=gpt-4o-mini   # pick a fast, cheap model
+```
 
 ```jsonc
 // VS Code settings
-"pearl.inlineCompletion.enabled": true   // default
+"pearl.inlineCompletion.enabled": true   // default; inert until the above is set
 ```
 
-It uses the smallest local model (Qwen2.5-0.5B by default) rather than
-the planning model, because a suggestion that arrives after you have
-typed past it is worse than none. Three things keep it out of the way:
+Until the provider is set the backend declines every request
+(`declined_reason: "not-configured"`) without a network call, and the
+editor shows nothing. Use a small, fast model rather than the planning
+model, because a suggestion that arrives after you have typed past it is
+worse than none. Three things keep it out of the way:
 
 - **Debounced** (150 ms) — a burst of keystrokes costs one request.
 - **Cancelled on the next keystroke** — an in-flight suggestion computed
@@ -407,13 +368,9 @@ typed past it is worse than none. Three things keep it out of the way:
   VS Code's own completion applies), or inside a comment.
 
 Completions are cached per cursor context, so re-visiting the same
-position is instant rather than a fresh inference. Failures are always
-silent: an unavailable model shows no suggestion, never an error.
-
-Expect roughly **0.5 s** per suggestion on a mid-range laptop CPU after
-the model has loaded (the first one also pays a one-off load). That is
-usable but noticeably slower than a hosted completion model — it is the
-cost of the suggestion never leaving your machine.
+position is instant and costs no request. Failures are always silent: an
+unavailable model shows no suggestion, never an error. Latency is that of
+the provider and model you chose.
 
 ### Trying it without VS Code
 
@@ -432,10 +389,9 @@ accept, <kbd>Esc</kbd> to dismiss.
 Two other surfaces expose the same service: `POST /api/complete` for
 scripting, and the `pearl/complete` MCP method for any MCP client.
 
-**Not implemented: fill-in-the-middle.** The bundled Qwen2.5-*-Instruct
-models are not FIM-tuned, so text *after* the cursor cannot be used as
-true FIM context — it is used for overlap trimming and stop-sequence
-derivation only. A Coder-tuned model would allow proper FIM prompting.
+**Not implemented: fill-in-the-middle.** Completion uses a plain chat
+prompt, so text *after* the cursor is used for overlap trimming and
+stop-sequence derivation only, not as true FIM context.
 
 ---
 
@@ -446,16 +402,13 @@ Pearl reads a `.env` file from its own repository root.
 | Variable | Default | Purpose |
 |---|---|---|
 | `PEARL_LLM_PROVIDER` | `pearl` | One of `pearl`, `openai`, `openrouter`, `custom`, `claude`/`anthropic`, `gemini`. |
-| `PEARL_MODEL_PROFILE` | `auto` | `auto`, `local`, `hybrid`, or `cloud` — see [Model Routing](#model-routing). |
-| `LOCAL_MODEL_REPO` | `Qwen/Qwen2.5-1.5B-Instruct-GGUF` | HuggingFace repo for the local GGUF. |
-| `LOCAL_MODEL_FILE` | `qwen2.5-1.5b-instruct-q4_k_m.gguf` | GGUF filename inside the repo. |
-| `LOCAL_MODEL_CTX` | `8192` | Local model context window (tokens). |
-| `PEARL_AUTOCOMPLETE_LOCAL_MODEL_FILE` | `qwen2.5-0.5b-instruct-q4_k_m.gguf` | Small local GGUF used for the autocomplete role. |
+| `PEARL_INFERENCE_API_KEY` / `PEARL_INFERENCE_BASE_URL` | — / `https://openrouter.ai/api/v1` | Credentials and endpoint for the default `pearl` provider. Required unless you choose another provider. |
+| `PEARL_CONTEXT_WINDOW` | `8192` | Token budget Pearl plans prompts against; set it to (or below) your model's context window. |
+| `PEARL_AUTOCOMPLETE_PROVIDER` / `PEARL_AUTOCOMPLETE_MODEL` | — | Turns inline completion on. See [Inline Completion](#inline-completion). |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | — / `gpt-4o-mini` | Used when the provider resolves to `openai`. |
 | `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` | — / `openrouter/auto` | Used when the provider resolves to `openrouter`. |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | — / `claude-sonnet-4-5` | Used when the provider resolves to `claude`/`anthropic`. |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | — / `gemini-2.5-flash` | Used when the provider resolves to `gemini`. |
-| `PEARL_INFERENCE_API_KEY` / `PEARL_INFERENCE_BASE_URL` | — | Pearl-hosted gateway; when set, `pearl` runs remotely instead of on-device. |
 | `PEARL_EXECUTION_MODE` | `interactive` | `interactive`, `headless`, or `ci` — see [Headless / CI Mode](#headless--ci-mode). |
 
 Per-role overrides (`PEARL_PLANNING_PROVIDER`, `PEARL_CHAT_MODEL`,
@@ -494,8 +447,8 @@ Install the resulting `.vsix` via VS Code's
 
 The extension provides:
 
-- **Inline ghost-text completions** as you type, from a local model —
-  see [Inline Completion](#inline-completion).
+- **Inline ghost-text completions** as you type, once you choose an
+  autocomplete provider — see [Inline Completion](#inline-completion).
 - A chat panel for natural-language requests, with the plan and each
   tool call rendered as it happens.
 - An inline **patch approval** step — review a unified diff for every
@@ -646,10 +599,12 @@ for the full write-up; headline numbers:
 | Repository indexing (66-file repo, cold) | ~0.2s |
 
 These numbers predate V2's verification and reflection additions and have
-not been re-run through the formal suite since. As an approximate,
-informally measured data point on the same 1.5B local model: a full
-`plan → stage → approve → verify → reflect` cycle for a one-file change
-took ~35s to plan and ~11s for approve+verify+reflect. Verification and
+not been re-run through the formal suite since; some were measured on the
+local model Pearl used to bundle, which has since been removed (see
+[ADR-010](docs/adr/ADR-010-remove-local-inference.md)), so treat them as
+historical. As an approximate, informally measured data point from that
+period: a full `plan → stage → approve → verify → reflect` cycle for a
+one-file change took ~35s to plan and ~11s for approve+verify+reflect. Verification and
 reflection add real latency in exchange for the correctness guarantee —
 that trade is the point of V2, but it means the table above understates
 current end-to-end time for an approved run.
@@ -658,28 +613,20 @@ current end-to-end time for an approved run.
 
 ## Troubleshooting
 
-**Model download is slow / fails.**
-The first run downloads ~1 GB via `huggingface_hub`. Check your internet
-connection; the download resumes from where it left off if interrupted.
-Set `HUGGING_FACE_HUB_TOKEN` in `.env` if your network requires auth.
-
-**`llama-cpp-python` import error.**
-Install it for your platform:
-```bash
-pip install llama-cpp-python \
-    --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
-```
-For CUDA GPU acceleration, see the
-[llama-cpp-python installation guide](https://github.com/abetlen/llama-cpp-python#installation-with-specific-hardware-acceleration).
+**"No credentials are configured for the … provider."**
+Pearl runs no model locally, so it needs a key for the provider it uses.
+Set `PEARL_INFERENCE_API_KEY` in `.env` (default `pearl` provider), or set
+`PEARL_LLM_PROVIDER` to another provider and add that provider's key, then
+restart. See [`.env.example`](.env.example).
 
 **Pearl calls the wrong model, or one that doesn't exist.**
 Check that `.env` sits at Pearl's own repository root — settings are
 resolved relative to `settings.py`'s location, independent of the
-workspace `cwd` Pearl was launched from. Also check `PEARL_MODEL_PROFILE`:
-under `hybrid`, planning/reflection/edit follow `PEARL_LLM_PROVIDER` while
-chat/condenser stay local — a role behaving differently than expected is
-usually the profile routing it on purpose. `GET /api/provider` (web UI)
-reports what each role actually resolves to.
+workspace `cwd` Pearl was launched from. Also check the per-role settings:
+a role behaving differently than expected usually has its own
+`PEARL_<ROLE>_PROVIDER` or is inheriting `PEARL_CHAT_PROVIDER` (see
+[Model Routing](#model-routing)). `GET /api/provider` (web UI) reports
+what each role actually resolves to.
 
 **A patch never appears for approval.**
 Every content-mutating tool stages a diff, so the usual cause is a step
@@ -692,8 +639,7 @@ empty directory is also not staged, for the reason given under
 **Pearl says the provider rejected its credentials.**
 The message names no vendor because Pearl routes each role to whichever
 provider you configured. Check the key for the provider that role
-resolves to — `GET /api/provider` reports the mapping — or unset
-`PEARL_LLM_PROVIDER` to fall back to the local model, which needs no key.
+resolves to — `GET /api/provider` reports the mapping.
 
 **A run keeps replanning and never finishes.**
 Bounded by `max_replans` (executor) and `Settings.REFLECTION_MAX_ITERATIONS`
@@ -707,8 +653,10 @@ still missing.
 ## FAQ
 
 **Does Pearl require an API key?**
-No — the default provider (`pearl`, with no `PEARL_INFERENCE_API_KEY` set)
-runs fully locally with no external calls.
+Yes. Pearl runs no model on your machine; it needs a key for a hosted
+provider — `PEARL_INFERENCE_API_KEY` for the default `pearl` provider, or
+the key of whichever provider you choose. Without one, Pearl starts and
+tells you what to set rather than answering.
 
 **Can Pearl modify files without asking?**
 No. Every file-writing tool stages a diff via `ChangeManager` and the run
@@ -738,20 +686,21 @@ Yes. Chat replies in the language you write in, and code, identifiers,
 paths and error text are left untranslated. Greetings in any language
 are recognised without invoking the planner.
 
-Fluency depends entirely on the model: the bundled 1.5B handles other
-languages roughly, and a larger local or remote model does noticeably
-better — see [Model Routing](#model-routing).
+Fluency depends entirely on the model you configure — see
+[Model Routing](#model-routing).
 
-**Can I use a hosted model instead of the local one?**
-Yes — set `PEARL_LLM_PROVIDER` to `openai`, `openrouter`, `claude`/
-`anthropic`, or `gemini`, or set `PEARL_MODEL_PROFILE=hybrid`/`cloud` to
-mix remote reasoning with local speed. See [Model Routing](#model-routing).
+**Which providers can I use?**
+`pearl` (default), `openai`, `openrouter`, `custom` (any OpenAI-compatible
+endpoint), `claude`/`anthropic`, or `gemini` — set `PEARL_LLM_PROVIDER`,
+or route individual roles to different providers. See
+[Model Routing](#model-routing). To add a new hosted provider, follow the
+checklist at the top of
+[`src/llm/providers/base.py`](src/llm/providers/base.py).
 
-**How much RAM does the local model use?**
-Qwen2.5-1.5B Q4\_K\_M uses approximately 1.2 GB of RAM at runtime. If a
-second local model is also resident (e.g. the 0.5B for autocomplete),
-budget for both — `PEARL_LOCAL_MAX_LOADED_MODELS` bounds how many can
-load at once.
+**Can Pearl run a model locally?**
+No. Local inference (llama-cpp-python) was removed to keep Pearl light on
+modest hardware and free of model downloads; see
+[ADR-010](docs/adr/ADR-010-remove-local-inference.md).
 
 ---
 
@@ -759,8 +708,7 @@ load at once.
 
 ```bash
 pip install -e ".[dev]"
-pytest -q                                  # Python test suite (fast; excludes real-model tests)
-pytest -m real_model -q                    # real local-model E2E — slow, no mocks, no network calls out
+pytest -q                                  # Python test suite (offline; scripted/mocked LLMs)
 pytest -q tests/test_e2e_mcp.py            # MCP end-to-end (real subprocess)
 ruff check src/ tests/ benchmarks/         # lint
 ruff format src/ tests/ benchmarks/        # format

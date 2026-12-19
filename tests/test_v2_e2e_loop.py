@@ -9,7 +9,7 @@ These are integration tests: the executor, planner, dispatcher,
 ChangeManager, VerificationEngine and ReflectionEngine are all real.
 Only the LLM boundary is scripted (deterministic plan/reflection JSON),
 which is the project's standard integration-test convention — no network,
-no model download, no Ollama.
+no network, no API key.
 
 Covered:
   E2E-1  Full happy path: plan → stage → approve → verify → reflect → done

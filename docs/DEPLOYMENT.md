@@ -133,15 +133,16 @@ any caller.
 
 ## Choosing a model
 
-On-device inference costs about a gigabyte of memory per instance and is
-slow without a GPU. A server handling several users should use a remote
-provider instead:
+Pearl runs no model locally; every role calls the hosted provider you
+configure. Choose one with a key the server can use:
 
 ```
-PEARL_MODEL_PROFILE=cloud
 PEARL_LLM_PROVIDER=gemini
 GEMINI_API_KEY=...
 ```
+
+Remember that every user's prompts — including workspace code — go to
+that provider under the server's key.
 
 `GET /api/provider` reports which provider each role actually resolves
 to, which is the fastest way to confirm the routing you think you
@@ -155,7 +156,8 @@ configured.
       the same edit
 - [ ] Each user has their own sandbox, or exactly one trusted party
       reaches this instance
-- [ ] A remote provider is configured, or you accept local inference cost
+- [ ] A hosted provider is configured, and you accept that users' code is
+      sent to it
 - [ ] The workspace points where you intend
 - [ ] `PEARL_PUBLIC_MODE` is set only if a per-user sandbox genuinely
       exists

@@ -36,7 +36,7 @@ export async function pollStatus() {
 }
 
 // ─── Provider ─────────────────────────────────────────────────
-let S_prov = { provider: 'pearl', configured: false, ollama_running: false };
+let S_prov = { provider: 'pearl', configured: false };
 
 export async function loadProvider() {
   try {
@@ -60,7 +60,7 @@ function renderProviderTiles(p) {
       pearlSt.textContent = 'Configured';
       pearlSt.className = 'prov-status ok';
     } else if (!p.configured && p.provider === 'pearl') {
-      pearlSt.textContent = 'llama-cpp-python not installed';
+      pearlSt.textContent = 'API key required';
       pearlSt.className = 'prov-status warn';
     } else {
       pearlSt.textContent = p.configured ? '—' : 'Not configured';
@@ -71,7 +71,7 @@ function renderProviderTiles(p) {
   const note = g('prov-note');
   if (note) {
     if (!p.configured && p.provider === 'pearl') {
-      note.textContent = 'Install llama-cpp-python to enable local AI (no API key needed). See docs/PEARL_INFERENCE_CONTRACT.md.';
+      note.textContent = 'Set PEARL_INFERENCE_API_KEY in your .env file, then restart. See .env.example.';
     } else {
       note.textContent = '';
     }

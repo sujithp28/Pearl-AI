@@ -87,7 +87,7 @@ class TestPlannerTokenBudgetIntegration:
         # n_ctx=2048, response=1024 → usable=1024.  Tiny base prompt (~12 tok)
         # + margin (~102) leaves ~910 tok for workspace context — far less than
         # the 2 500-token big_context, so truncation must occur.
-        monkeypatch.setattr(Settings, "LOCAL_MODEL_CTX", 2048, raising=True)
+        monkeypatch.setattr(Settings, "CONTEXT_WINDOW_TOKENS", 2048, raising=True)
 
         registry = MagicMock()
         registry.get_tools.return_value = []
@@ -115,7 +115,7 @@ class TestPlannerTokenBudgetIntegration:
         from src.config.settings import Settings
 
         # Large context window → ContextBudget gives plenty of room for "tiny context"
-        monkeypatch.setattr(Settings, "LOCAL_MODEL_CTX", 32_768, raising=True)
+        monkeypatch.setattr(Settings, "CONTEXT_WINDOW_TOKENS", 32_768, raising=True)
 
         registry = MagicMock()
         registry.get_tools.return_value = []

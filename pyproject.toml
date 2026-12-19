@@ -41,13 +41,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Zero-config on-device inference. huggingface_hub belongs with it:
-# it is what downloads the model on first run, so installing one
-# without the other yields a provider that cannot fetch its weights.
-local = [
-    "llama-cpp-python>=0.3",
-    "huggingface_hub>=0.20",
-]
 claude = ["anthropic>=0.30"]
 gemini = ["google-generativeai>=0.5"]
 dev = [
@@ -55,7 +48,7 @@ dev = [
     "pyflakes>=3.0",
     "ruff>=0.16",
 ]
-all = ["pearl-agent[local,claude,gemini,dev]"]
+all = ["pearl-agent[claude,gemini,dev]"]
 
 [project.urls]
 Homepage = "https://github.com/sujithp28/Pearl-AI"
@@ -73,13 +66,6 @@ include = ["src*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Real-model tests load a multi-GB GGUF and take minutes; they are opt-in.
-#   run them with:  pytest -m real_model
-#   skip them with: pytest -m "not real_model"   (the default below)
-addopts = "-m 'not real_model'"
-markers = [
-    "real_model: end-to-end test against the real local Qwen model (slow, opt-in)",
-]
 
 [tool.ruff]
 line-length = 88

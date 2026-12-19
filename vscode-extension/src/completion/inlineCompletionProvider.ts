@@ -27,8 +27,8 @@ import { shouldSkipCompletion } from "./completionGating";
 
 /**
  * How long typing must pause before a completion is requested.
- * Tuned against the local model's ~200-350ms latency: shorter than this
- * and a fast typist outruns every request; much longer and the
+ * Shorter than this and a fast typist outruns every request (and, with a
+ * hosted autocomplete provider, pays for each one); much longer and the
  * suggestion feels like it arrives after the thought.
  */
 export const DEBOUNCE_MS = 150;

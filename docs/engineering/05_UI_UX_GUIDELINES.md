@@ -817,12 +817,12 @@ BAD:
 
 ```
 GOOD:
-  [✗] LLM provider unavailable: Ollama returned HTTP 503
+  [✗] LLM provider unavailable: OpenRouter returned HTTP 503
 
-      Cause:  Ollama may not be running, or the model is still loading.
-      Fix:    1. Verify Ollama is running: 'ollama list'
-              2. Wait 30 seconds if a model is loading
-              3. Check the model name in your .env: DEFAULT_MODEL=<name>
+      Cause:  The provider is overloaded or the model is temporarily offline.
+      Fix:    1. Retry in a minute; Pearl already retried with backoff
+              2. Check the provider's status page
+              3. Check the model name in your .env: PEARL_INFERENCE_CHAT_MODEL=<name>
 
 BAD:
   HTTPError: 503 Service Unavailable

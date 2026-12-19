@@ -20,6 +20,37 @@ work landed in this repository.
   `PEARL_ALLOWED_HOSTS` to reach it under another name. Inert when tokens are
   configured or public mode is on.
 
+### Removed — local LLM inference (ADR-010)
+
+Pearl now runs no model on the user's machine; every role calls a hosted
+provider. **Breaking:** a fresh install needs an API key
+(`PEARL_INFERENCE_API_KEY` for the default `pearl` provider, or another
+provider's key). Without one Pearl starts, and `/api/status` names the key
+to set.
+
+- Removed `LocalInferenceProvider` (llama-cpp-python), the model download
+  from Hugging Face, the per-model inference locks, and the `finetune/`
+  LoRA tooling.
+- Removed `PEARL_MODEL_PROFILE` and the fallback to a local model
+  (`PEARL_MODEL_FALLBACK_TO_LOCAL`). Routing is now per-role setting →
+  chat provider (edit/condenser/reflection) → `PEARL_LLM_PROVIDER`, and a
+  provider that cannot be built raises instead of being swapped silently.
+- Inline completion is **off** until `PEARL_AUTOCOMPLETE_PROVIDER` is set;
+  it declines with `not-configured` without a network call.
+- `/api/status` now flags any provider without credentials as not ready
+  (previously only the local runtime was checked).
+- Settings removed: `LOCAL_MODEL_REPO`, `LOCAL_MODEL_FILE`, `LOCAL_MODEL_DIR`,
+  `LOCAL_MODEL_CTX`, `PEARL_LOCAL_MAX_LOADED_MODELS`,
+  `LOCAL_MODEL_THREADS`, `PEARL_MODEL_PROFILE`,
+  `PEARL_AUTOCOMPLETE_LOCAL_MODEL_FILE`, `PEARL_MODEL_FALLBACK_TO_LOCAL`.
+  Added `PEARL_CONTEXT_WINDOW` (default 8192), which replaces
+  `LOCAL_MODEL_CTX` as the provider-independent token budget.
+- Dependencies: the `local` extra (`llama-cpp-python`, `huggingface_hub`)
+  is gone; `all` no longer needs a compiler. The `real_model` pytest
+  marker is removed.
+- `src/llm/providers/base.py` documents a checklist for adding a hosted
+  provider.
+
 ### Sprint 1 — Checkpoint System
 
 Complete checkpoint feature: create, restore, delete, rename, list,

@@ -7,8 +7,6 @@ LLMProvider instance, reading each provider's own settings.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from src.config.settings import Settings
 from src.llm.providers.base import LLMProvider
 
@@ -32,30 +30,18 @@ def create_provider(name: str) -> LLMProvider:
     normalized = name.strip().lower()
 
     if normalized == "pearl":
-        if Settings.PEARL_INFERENCE_API_KEY:
-            from src.llm.providers.pearl_inference import PearlInferenceProvider
+        from src.llm.providers.pearl_inference import PearlInferenceProvider
 
-            # Explicit key → remote inference (OpenRouter in dev,
-            # api.pearl.ai in prod). ModelRouter overrides `model` per
-            # task (chat vs planning).
-            return PearlInferenceProvider(
-                api_key=Settings.PEARL_INFERENCE_API_KEY,
-                base_url=Settings.PEARL_INFERENCE_BASE_URL,
-                model=Settings.PEARL_INFERENCE_CHAT_MODEL,
-            )
-        else:
-            from src.llm.providers.local_inference import LocalInferenceProvider
-
-            # No key → zero-configuration local inference.
-            # Model auto-downloads from HuggingFace on first run (~491 MB).
-            model_path = str(Path(Settings.LOCAL_MODEL_DIR) / Settings.LOCAL_MODEL_FILE)
-            return LocalInferenceProvider(
-                model_path=model_path,
-                repo_id=Settings.LOCAL_MODEL_REPO,
-                filename=Settings.LOCAL_MODEL_FILE,
-                n_ctx=Settings.LOCAL_MODEL_CTX,
-                n_threads=Settings.LOCAL_MODEL_THREADS or None,
-            )
+        # Hosted inference (OpenRouter in dev, api.pearl.ai in prod).
+        # Constructed even without a key so the server can start and
+        # report "not configured"; the first model call raises
+        # PearlInferenceNotConfiguredError. ModelRouter overrides
+        # `model` per task (chat vs planning).
+        return PearlInferenceProvider(
+            api_key=Settings.PEARL_INFERENCE_API_KEY,
+            base_url=Settings.PEARL_INFERENCE_BASE_URL,
+            model=Settings.PEARL_INFERENCE_CHAT_MODEL,
+        )
 
     if normalized in ("openai", "openrouter", "custom"):
         from src.llm.providers.openai_compatible import OpenAICompatibleProvider

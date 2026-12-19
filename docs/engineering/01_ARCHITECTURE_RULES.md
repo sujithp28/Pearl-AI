@@ -503,10 +503,10 @@ identically on the fourth attempt, just more slowly.
 Callers above the LLM layer MUST catch `ProviderAuthError`, never a vendor exception.
 Catching a vendor type both violates Rule LLM-1 and silently narrows the handler to one
 provider family: `src/mcp/server.py` previously caught `openai.OpenAIError` to show a
-setup message, so the message never appeared for a Claude, Gemini or local user.
+setup message, so the message never appeared for a Claude or Gemini user.
 
-A provider that authenticates nothing (local inference, scripted) leaves both tuples
-empty, which is the inherited default.
+A provider that authenticates nothing (`scripted`) leaves both tuples empty, which is
+the inherited default.
 
 ### 8.2 Provider Configuration
 
@@ -521,13 +521,21 @@ The router resolves a provider per task role — `planning`, `chat`, `edit`, `co
 1. An explicit per-role setting (`PEARL_PLANNING_PROVIDER` and friends)
 2. A derived role's inheritance from the role it specialises (`edit`, `condenser` and
    `reflection` fall back to `CHAT_PROVIDER`)
-3. The active profile from `PEARL_MODEL_PROFILE` (`local`, `hybrid`, `cloud`, or `auto`)
-4. The global `Settings.LLM_PROVIDER`
+3. The global `Settings.LLM_PROVIDER`
 
-Two invariants hold regardless of profile. Latency-critical roles (`autocomplete`) stay
-local unless a global provider was explicitly chosen, because a network round-trip
-cannot meet their budget. An unrecognised profile resolves to `local`, which is the safe
-direction since it requires nothing external.
+Every provider is a hosted API; Pearl runs no model in-process (ADR-010). Three
+invariants follow from that:
+
+- **Opt-in roles never inherit.** `autocomplete` and `vision` resolve only from their
+  own setting (`PEARL_AUTOCOMPLETE_PROVIDER`, `PEARL_VISION_PROVIDER`). Unset means the
+  role is off: autocomplete declines with `not-configured` before any network call,
+  because each keystroke pause would otherwise be a billable request; vision refuses
+  image input rather than handing it to a text-only model.
+- **No silent fallback.** If a role's provider cannot be built, `client_for` raises.
+  It MUST NOT substitute a different provider, because the user would then be served
+  by a model — and a data destination — they did not choose.
+- **Readiness reflects credentials.** `/api/status` reports a provider without
+  credentials as not ready, with a message naming the key to set.
 
 An earlier version of this rule said selection was controlled "solely by
 `Settings.LLM_PROVIDER`" and forbade any other heuristic. That stopped being true when
@@ -698,11 +706,11 @@ from src.tools.registry import ToolRegistry
 ```python
 # FORBIDDEN
 import os
-BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434/v1")
+BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
 
 # CORRECT
 from src.config.settings import Settings
-BASE_URL = Settings.OLLAMA_BASE_URL
+BASE_URL = Settings.OPENAI_BASE_URL
 ```
 
 ### 12.4 Planner Logic Contamination

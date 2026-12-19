@@ -124,7 +124,7 @@ class Planner:
 
         if workspace_context:
             budget = ContextBudget(
-                n_ctx=Settings.LOCAL_MODEL_CTX,
+                n_ctx=Settings.CONTEXT_WINDOW_TOKENS,
                 response_tokens=Settings.MAX_NEW_TOKENS,
             )
             allowance = budget.context_token_allowance(prompt)

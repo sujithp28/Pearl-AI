@@ -102,7 +102,7 @@ class ContextEngine:
     ) -> None:
         self._memory = memory
         self._condenser = condenser
-        self._n_ctx = n_ctx or Settings.LOCAL_MODEL_CTX
+        self._n_ctx = n_ctx or Settings.CONTEXT_WINDOW_TOKENS
         self._response_tokens = response_tokens
         self._context_service = context_service
         self._workspace_memory = workspace_memory

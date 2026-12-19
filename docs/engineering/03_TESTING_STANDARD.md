@@ -301,7 +301,7 @@ deterministic integration testing. It replays pre-defined responses in sequence,
 with no network dependency.
 
 **Rule IT-1:** Every integration test that involves planning MUST use the `scripted`
-provider. Tests that require a real Ollama or API connection are marked
+provider. Tests that require a real API connection are marked
 `@pytest.mark.requires_llm` and are excluded from CI.
 
 **Rule IT-2:** Scripted response sequences MUST be defined in `tests/helpers/scripted_plans.py`
@@ -2296,7 +2296,7 @@ VS Code versions, and dependency version ranges.
 | Python | 3.10, 3.11, 3.12 | Yes — full matrix |
 | OS | Ubuntu latest LTS, macOS latest, Windows Server 2022 | Yes — full matrix |
 | VS Code | Latest stable, latest Insiders | Extension tests |
-| LLM providers | scripted (always), ollama (nightly), openai/anthropic (weekly) | Partial |
+| LLM providers | scripted (always), openai/anthropic (weekly) | Partial |
 | Node.js | ≥ 20 (for extension builds) | Yes |
 
 ### 26.3 CI Matrix Configuration
@@ -2333,7 +2333,6 @@ A test that passes on Linux but fails on Windows is a bug, not a Windows exclusi
 # Weekly with real API keys (not in standard CI)
 PEARL_LLM_PROVIDER=openai pytest tests/integration/ -m requires_llm
 PEARL_LLM_PROVIDER=anthropic pytest tests/integration/ -m requires_llm
-PEARL_LLM_PROVIDER=ollama pytest tests/integration/ -m requires_llm
 ```
 
 Tests marked `@pytest.mark.requires_llm` are skipped in CI unless a provider API key
@@ -2407,7 +2406,7 @@ def test_checkpoint_v1_format_restores_under_current_version(tmp_workspace):
 
 ```python
 @pytest.mark.parametrize("old_key,new_key,value", [
-    ("OLLAMA_MODEL", "DEFAULT_MODEL", "qwen2.5-coder:14b"),
+    ("PEARL_MODEL", "PEARL_INFERENCE_CHAT_MODEL", "pearl-chat"),
     # Add pairs here as keys are renamed
 ])
 def test_deprecated_settings_key_still_works(old_key, new_key, value, monkeypatch):

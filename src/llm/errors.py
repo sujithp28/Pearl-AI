@@ -12,9 +12,8 @@ class ContextLengthError(RuntimeError):
     """
     Input prompt exceeds the model's context window.
 
-    Raised by providers when the tokenised messages are longer than
-    ``n_ctx`` (local inference) or the API's documented maximum
-    (hosted providers).
+    Raised by providers when the messages are longer than the API's
+    documented maximum context.
 
     Catching this specifically — rather than bare ``Exception`` — lets
     the condenser intercept it, compress the conversation, and retry the

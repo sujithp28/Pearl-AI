@@ -7,23 +7,16 @@ through the model's instruct chat template. For an out-of-context code
 fragment, an instruct-tuned model treats that as a suspicious request and
 often refuses outright rather than continuing the text — which is what a
 base/completion model does instead. `complete_raw()` bypasses the chat
-template entirely.
-
-Confirmed against the real local model before writing these tests:
-    generate():     "I'm sorry, but I can't assist with that."  (2.53s)
-    complete_raw():  " a + b"                                    (0.16s)
-for the prefix "def add(a, b):\n    return".
+template entirely; providers without a native completion endpoint fall
+back to a single-turn continuation instruction.
 """
 
 from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-import pytest
-
 from src.llm.client import LLMClient
 from src.llm.providers.base import LLMProvider
-from src.llm.providers.local_inference import LocalInferenceProvider
 from src.llm.providers.scripted import ScriptedProvider
 
 # ---------------------------------------------------------------------------
@@ -83,140 +76,6 @@ class TestDefaultFallback:
         diverging from the interface every other provider shares.
         """
         assert ScriptedProvider.complete_raw is LLMProvider.complete_raw
-
-
-# ---------------------------------------------------------------------------
-# LocalInferenceProvider — the actual fix
-# ---------------------------------------------------------------------------
-
-
-class TestLocalInferenceCompleteRaw:
-    def _provider(self) -> LocalInferenceProvider:
-        import threading
-
-        provider = LocalInferenceProvider.__new__(LocalInferenceProvider)
-        provider._ready = threading.Event()
-        provider._ready.set()
-        provider._error = None
-        provider._model_path = "fake.gguf"
-        provider._repo_id = ""
-        provider._filename = ""
-        provider._n_ctx = 512
-        provider._n_threads = 1
-        return provider
-
-    def test_calls_create_completion_not_create_chat_completion(self, monkeypatch):
-        """
-        The exact bug: create_chat_completion applies the instruct chat
-        template. create_completion sends the prompt as plain text.
-        Using the wrong one is precisely how a refusal happens instead
-        of a continuation.
-        """
-        import src.llm.providers.local_inference as mod
-
-        fake_llm = MagicMock()
-        fake_llm.create_completion.return_value = {"choices": [{"text": " a + b"}]}
-        monkeypatch.setattr(mod, "_get_shared_llm", lambda *a, **k: fake_llm)
-
-        provider = self._provider()
-        result = provider.complete_raw("def add(a, b):\n    return", 0.0, 20)
-
-        assert result == " a + b"
-        fake_llm.create_completion.assert_called_once()
-        fake_llm.create_chat_completion.assert_not_called()
-
-    def test_prompt_is_sent_as_plain_text_unmodified(self, monkeypatch):
-        """
-        No message-list wrapping, no role framing — the prompt argument
-        to create_completion must be exactly the given string.
-        """
-        import src.llm.providers.local_inference as mod
-
-        fake_llm = MagicMock()
-        fake_llm.create_completion.return_value = {"choices": [{"text": "x"}]}
-        monkeypatch.setattr(mod, "_get_shared_llm", lambda *a, **k: fake_llm)
-
-        provider = self._provider()
-        prefix = "for i in range("
-        provider.complete_raw(prefix, 0.0, 10)
-
-        call_args = fake_llm.create_completion.call_args
-        assert call_args.args[0] == prefix
-
-    def test_stop_sequences_are_forwarded(self, monkeypatch):
-        import src.llm.providers.local_inference as mod
-
-        fake_llm = MagicMock()
-        fake_llm.create_completion.return_value = {"choices": [{"text": "x"}]}
-        monkeypatch.setattr(mod, "_get_shared_llm", lambda *a, **k: fake_llm)
-
-        provider = self._provider()
-        provider.complete_raw("code", 0.0, 10, stop=["\n\n", "def "])
-
-        assert fake_llm.create_completion.call_args.kwargs["stop"] == ["\n\n", "def "]
-
-    def test_no_stop_defaults_to_empty_list_not_none(self, monkeypatch):
-        """llama_cpp expects a list; passing None through would be a TypeError risk."""
-        import src.llm.providers.local_inference as mod
-
-        fake_llm = MagicMock()
-        fake_llm.create_completion.return_value = {"choices": [{"text": "x"}]}
-        monkeypatch.setattr(mod, "_get_shared_llm", lambda *a, **k: fake_llm)
-
-        provider = self._provider()
-        provider.complete_raw("code", 0.0, 10)
-
-        assert fake_llm.create_completion.call_args.kwargs["stop"] == []
-
-    def test_holds_the_per_model_inference_lock(self, monkeypatch):
-        """
-        Same serialization guarantee as complete()/complete_stream() —
-        llama_cpp is not thread-safe for concurrent calls on one model.
-        """
-        import src.llm.providers.local_inference as mod
-
-        model_lock = mod._get_inference_lock("fake.gguf", 512)
-        held_during_call = []
-
-        def _check_lock(*args, **kwargs):
-            held_during_call.append(not model_lock.acquire(blocking=False))
-            if held_during_call[-1] is False:
-                model_lock.release()
-            return {"choices": [{"text": "x"}]}
-
-        fake_llm = MagicMock()
-        fake_llm.create_completion.side_effect = _check_lock
-        monkeypatch.setattr(mod, "_get_shared_llm", lambda *a, **k: fake_llm)
-
-        provider = self._provider()
-        provider.complete_raw("code", 0.0, 10)
-
-        assert held_during_call == [True]
-
-    def test_context_length_error_is_translated(self, monkeypatch):
-        import src.llm.providers.local_inference as mod
-        from src.llm.errors import ContextLengthError
-
-        fake_llm = MagicMock()
-        fake_llm.create_completion.side_effect = ValueError(
-            "Requested tokens (5000) exceed context window of 2048"
-        )
-        monkeypatch.setattr(mod, "_get_shared_llm", lambda *a, **k: fake_llm)
-
-        provider = self._provider()
-        with pytest.raises(ContextLengthError):
-            provider.complete_raw("code", 0.0, 10)
-
-    def test_unrelated_value_error_propagates_unchanged(self, monkeypatch):
-        import src.llm.providers.local_inference as mod
-
-        fake_llm = MagicMock()
-        fake_llm.create_completion.side_effect = ValueError("something else broke")
-        monkeypatch.setattr(mod, "_get_shared_llm", lambda *a, **k: fake_llm)
-
-        provider = self._provider()
-        with pytest.raises(ValueError, match="something else broke"):
-            provider.complete_raw("code", 0.0, 10)
 
 
 # ---------------------------------------------------------------------------

@@ -175,51 +175,22 @@ def test_supported_providers_lists_all_provider_names():
     }
 
 
-def test_pearl_without_key_creates_local_inference_provider(monkeypatch, tmp_path):
-    # No API key → zero-config local inference. The factory returns
-    # LocalInferenceProvider (not PearlInferenceProvider) so Pearl works
-    # out of the box without any user-supplied credentials.
-    from src.llm.providers.local_inference import LocalInferenceProvider
+def test_pearl_without_key_builds_the_hosted_provider_and_fails_clearly(monkeypatch):
+    # No key: the factory still builds PearlInferenceProvider (no network
+    # I/O at construction, so the server can start and report setup is
+    # needed), and the first call raises a Pearl-branded setup error
+    # rather than an SDK 401. There is no local model to fall back to.
+    from src.llm.providers.pearl_inference import PearlInferenceNotConfiguredError
 
     monkeypatch.setattr(Settings, "PEARL_INFERENCE_API_KEY", "")
-    monkeypatch.setattr(Settings, "LOCAL_MODEL_DIR", str(tmp_path))
-    monkeypatch.setattr(Settings, "LOCAL_MODEL_FILE", "model.gguf")
-    monkeypatch.setattr(Settings, "LOCAL_MODEL_REPO", "r/r")
-    (tmp_path / "model.gguf").write_bytes(b"fake-gguf")  # model already cached
 
     provider = create_provider("pearl")
 
-    assert isinstance(provider, LocalInferenceProvider)
-    assert provider._ready.is_set()  # no download needed
-
-
-def test_pearl_local_inference_raises_import_error_without_llama_cpp(
-    monkeypatch, tmp_path
-):
-    # If llama-cpp-python is not installed, the first model call must raise
-    # a clear ImportError with install instructions, not a confusing AttributeError.
-    monkeypatch.setattr(Settings, "PEARL_INFERENCE_API_KEY", "")
-    monkeypatch.setattr(Settings, "LOCAL_MODEL_DIR", str(tmp_path))
-    monkeypatch.setattr(Settings, "LOCAL_MODEL_FILE", "model.gguf")
-    monkeypatch.setattr(Settings, "LOCAL_MODEL_REPO", "r/r")
-    (tmp_path / "model.gguf").write_bytes(b"fake-gguf")
-
-    provider = create_provider("pearl")
-
-    # Simulate llama_cpp not being importable
-    with pytest.raises(ImportError, match="llama-cpp-python"):
-        with pytest.MonkeyPatch().context() as mp:
-            mp.setitem(__import__("sys").modules, "llama_cpp", None)
-            # Clear the model cache so loading is attempted again (and so
-            # this test cannot evict a model a later test depends on).
-            import src.llm.providers.local_inference as _m
-
-            saved = dict(_m._llms)
-            _m._llms.clear()
-            try:
-                provider.complete([{"role": "user", "content": "hi"}], 0.2, 100)
-            finally:
-                _m._llms.update(saved)
+    assert isinstance(provider, PearlInferenceProvider)
+    with pytest.raises(
+        PearlInferenceNotConfiguredError, match="PEARL_INFERENCE_API_KEY"
+    ):
+        provider.complete([{"role": "user", "content": "hi"}], 0.2, 100)
 
 
 def test_pearl_provider_builds_pearl_inference_when_configured(monkeypatch):
@@ -379,8 +350,8 @@ def test_scripted_provider_survives_a_malformed_script(monkeypatch, bad):
 # ---------------------------------------------------------------------
 # Import cost
 #
-# Pearl's default path is the local model with no API key. It should not
-# pay to import vendor SDKs it never calls. Measured in a subprocess
+# Pearl should not pay to import vendor SDKs it never calls: only the
+# configured provider's SDK may load. Measured in a subprocess
 # because sys.modules is process-global — by the time this test runs,
 # another test has almost certainly imported openai already.
 # ---------------------------------------------------------------------
@@ -410,19 +381,6 @@ def test_importing_the_provider_base_does_not_load_vendor_sdks():
 
     assert "openai" not in loaded
     assert "anthropic" not in loaded
-    assert "llama_cpp" not in loaded
-
-
-def test_local_provider_does_not_load_the_openai_sdk():
-    """The zero-config default must not pay for an SDK it never calls."""
-    loaded = _modules_after(
-        "from src.config.settings import Settings\n"
-        "Settings.PEARL_INFERENCE_API_KEY = ''\n"
-        "from src.llm.providers.factory import create_provider\n"
-        "create_provider('pearl')"
-    )
-
-    assert "openai" not in loaded
 
 
 def test_openai_provider_still_loads_its_sdk():

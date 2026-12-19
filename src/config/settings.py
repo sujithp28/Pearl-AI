@@ -65,7 +65,7 @@ def load_env_file(path: Path) -> None:
 # workspace root is wherever the *target* project lives (never
 # guaranteed to be Pearl's own repo), so `.env` must not depend on
 # cwd to be found — otherwise every provider setting silently falls
-# back to its hardcoded default (e.g. the wrong local model file) when
+# back to its hardcoded default (e.g. the wrong model or no API key) when
 # Pearl is pointed at an external project.
 _ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 
@@ -159,39 +159,15 @@ class Settings:
     PEARL_API_URL = os.getenv("PEARL_API_URL", "https://api.pearl.ai/v1")
     PEARL_MODEL = os.getenv("PEARL_MODEL", "")
 
-    # -- Local inference (zero-configuration default) --
+    # -- Context window --
     #
-    # When PEARL_INFERENCE_API_KEY is not set, Pearl runs inference locally
-    # using an open-weight model downloaded on first run (~1.1 GB).
-    #
-    # Default: Qwen2.5-1.5B-Instruct Q4_K_M (1065 MB, Apache 2.0)
-    #   ~16 tok/s on a modern CPU (i5-10300H with AVX2)
-    #   Requires ~1.3 GB RAM. 4/4 tool-selection, reliable JSON planning.
-    #
-    # Lightweight fallback (lower RAM machines):
-    #   LOCAL_MODEL_REPO=Qwen/Qwen2.5-0.5B-Instruct-GGUF
-    #   LOCAL_MODEL_FILE=qwen2.5-0.5b-instruct-q4_k_m.gguf  (469 MB, 40 tok/s)
-    #   NOTE: 0.5B model fails tool-selection 0/4 — not suitable for planning.
-    #
-    # Requires: pip install llama-cpp-python
-    #   --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+    # The token budget Pearl plans its prompts against: conversation
+    # condensation, the context engine and the planner's workspace
+    # allowance all derive from it. Provider-independent — set it to (or
+    # below) the context window of the model you configure. The default
+    # is deliberately conservative so a small hosted model still fits.
 
-    LOCAL_MODEL_REPO = os.getenv("LOCAL_MODEL_REPO", "Qwen/Qwen2.5-1.5B-Instruct-GGUF")
-    LOCAL_MODEL_FILE = os.getenv(
-        "LOCAL_MODEL_FILE", "qwen2.5-1.5b-instruct-q4_k_m.gguf"
-    )
-    LOCAL_MODEL_DIR = os.getenv(
-        "LOCAL_MODEL_DIR",
-        str(Path.home() / ".pearl" / "models"),
-    )
-    LOCAL_MODEL_CTX = int(os.getenv("LOCAL_MODEL_CTX", "8192"))
-
-    # How many distinct local GGUFs may be resident at once.  Two is the
-    # useful default: a large model for reasoning plus a small one for
-    # autocomplete.  Each loaded model costs its full weights in RAM, so
-    # this is a memory ceiling, not a performance knob.
-    LOCAL_MAX_LOADED_MODELS = int(os.getenv("PEARL_LOCAL_MAX_LOADED_MODELS", "2"))
-    LOCAL_MODEL_THREADS = int(os.getenv("LOCAL_MODEL_THREADS", "0"))  # 0 = auto
+    CONTEXT_WINDOW_TOKENS = int(os.getenv("PEARL_CONTEXT_WINDOW", "8192"))
 
     # -- OpenAI --
 
@@ -240,14 +216,10 @@ class Settings:
     # from speed). Each falls back to LLM_PROVIDER / the provider's
     # default model when unset.
     #
-    # Example: a strong remote model for planning, the fast local one
-    # for chat:
+    # Example: a strong model for planning, a cheaper one for chat:
     #   PEARL_PLANNING_PROVIDER=anthropic
     #   PEARL_PLANNING_MODEL=claude-sonnet-4-6
     #   PEARL_CHAT_PROVIDER=pearl
-    #
-    # Prefer PEARL_MODEL_PROFILE (below) over setting these by hand —
-    # it configures every role coherently in one setting.
 
     PLANNING_PROVIDER = os.getenv("PEARL_PLANNING_PROVIDER", "")
     PLANNING_MODEL = os.getenv("PEARL_PLANNING_MODEL", "")
@@ -256,60 +228,27 @@ class Settings:
     CHAT_MODEL = os.getenv("PEARL_CHAT_MODEL", "")
 
     # ==================================================
-    # Model profile — one setting configures every role
+    # Optional roles
     # ==================================================
-    #
-    # Roles differ in what they need.  Autocomplete must answer in
-    # milliseconds and can be small; planning needs real reasoning;
-    # vision needs a multimodal model.  Rather than making users wire
-    # six roles by hand, a profile assigns each role a sensible tier.
-    #
-    #   local  — everything on the local GGUF.  No API key, no network,
-    #            no cost.  Planning quality is limited by model size.
-    #   hybrid — local for fast/cheap roles (autocomplete, condensation),
-    #            remote for reasoning (planning, reflection).  Default
-    #            when a remote key is present.
-    #   cloud  — everything remote except autocomplete, which stays
-    #            local because network latency makes it unusable.
-    #
-    # Explicit per-role settings above always win over the profile, so
-    # a profile is a starting point rather than a constraint.
-    #
-    # "auto" resolves to "local" with no key configured and "hybrid"
-    # with one, which keeps zero-config working out of the box.
 
-    MODEL_PROFILE = os.getenv("PEARL_MODEL_PROFILE", "auto").strip().lower()
-
-    # Autocomplete: latency-critical, always local unless overridden.
-    # A remote round-trip cannot meet the sub-200ms budget inline
-    # completion needs, so this role does not follow the profile.
+    # Autocomplete: OFF until PEARL_AUTOCOMPLETE_PROVIDER is set. It fires
+    # on nearly every keystroke pause, which against a hosted API is a
+    # billable request each time, so it never inherits the chat provider
+    # implicitly. Pick a fast, cheap model for it.
     AUTOCOMPLETE_PROVIDER = os.getenv("PEARL_AUTOCOMPLETE_PROVIDER", "")
     AUTOCOMPLETE_MODEL = os.getenv("PEARL_AUTOCOMPLETE_MODEL", "")
-    # Small + fast beats large + accurate for completion; 0.5B is enough.
-    AUTOCOMPLETE_LOCAL_MODEL_FILE = os.getenv(
-        "PEARL_AUTOCOMPLETE_LOCAL_MODEL_FILE",
-        "qwen2.5-0.5b-instruct-q4_k_m.gguf",
-    )
     AUTOCOMPLETE_MAX_TOKENS = int(os.getenv("PEARL_AUTOCOMPLETE_MAX_TOKENS", "64"))
     AUTOCOMPLETE_TIMEOUT_MS = int(os.getenv("PEARL_AUTOCOMPLETE_TIMEOUT_MS", "1500"))
 
-    # Vision: multimodal input (screenshots, mockups).  No local GGUF
-    # here is multimodal, so this role has no local fallback — when it
-    # is unconfigured, image input is refused rather than silently
-    # degraded to a text-only model that would hallucinate.
+    # Vision: multimodal input (screenshots, mockups).  When it is
+    # unconfigured, image input is refused rather than silently degraded
+    # to a text-only model that would hallucinate.
     VISION_PROVIDER = os.getenv("PEARL_VISION_PROVIDER", "")
     VISION_MODEL = os.getenv("PEARL_VISION_MODEL", "")
 
     # Reflection: judges task completion.  Defaults to the chat tier.
     REFLECTION_PROVIDER = os.getenv("PEARL_REFLECTION_PROVIDER", "")
     REFLECTION_MODEL = os.getenv("PEARL_REFLECTION_MODEL", "")
-
-    # When a remote role fails (network down, key revoked, rate limit),
-    # fall back to the local model rather than failing the request.
-    # Zero-config must never break because a cloud provider is down.
-    MODEL_FALLBACK_TO_LOCAL = os.getenv(
-        "PEARL_MODEL_FALLBACK_TO_LOCAL", "true"
-    ).lower() in ("1", "true", "yes")
 
     # ==================================================
     # Generation
@@ -322,8 +261,8 @@ class Settings:
     # How many prior conversation turns `pearl/chat` sends back to the
     # model so it can follow the thread. Capped rather than unbounded:
     # every turn is re-sent on every message, so a long session would
-    # otherwise grow the prompt (and the latency, which is already the
-    # dominant cost on local models) without limit. 0 disables history
+    # otherwise grow the prompt (and its latency and token cost) without
+    # limit. 0 disables history
     # entirely, restoring the previous stateless behavior.
     CHAT_HISTORY_TURNS = int(os.getenv("PEARL_CHAT_HISTORY_TURNS", "10"))
 
@@ -335,16 +274,17 @@ class Settings:
     #
     # Must leave headroom for the base planning prompt (~4 500 Qwen tokens for
     # 48 tools + template) and the model response (MAX_NEW_TOKENS = 1 024).
-    # Formula: LOCAL_MODEL_CTX − 4 500 (base) − 1 024 (response) − 500 (margin)
-    # clamped to [500, 6 400].  Hosted models should override via env var.
+    # Formula: CONTEXT_WINDOW_TOKENS − 4 500 (base) − 1 024 (response) − 500 (margin)
+    # clamped to [500, 6 400].  Large-context models should override via env var.
     #
     # Examples:
-    #   LOCAL_MODEL_CTX = 8 192  → default 2 168  (~8.7 KB of workspace text)
-    #   LOCAL_MODEL_CTX = 32 768 → capped at 6 400
-    #   Hosted model (200 K ctx) → set PEARL_MAX_CONTEXT_TOKENS=16000 in .env
+    #   PEARL_CONTEXT_WINDOW = 8 192  → default 2 168  (~8.7 KB of workspace text)
+    #   PEARL_CONTEXT_WINDOW = 32 768 → capped at 6 400
+    #   Model with 200 K ctx           → set PEARL_MAX_CONTEXT_TOKENS=16000 in .env
     TOKEN_BUDGET_MAX_CONTEXT_TOKENS = int(
         os.getenv(
-            "PEARL_MAX_CONTEXT_TOKENS", str(min(6400, max(500, LOCAL_MODEL_CTX - 6024)))
+            "PEARL_MAX_CONTEXT_TOKENS",
+            str(min(6400, max(500, CONTEXT_WINDOW_TOKENS - 6024))),
         )
     )
 

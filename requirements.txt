@@ -10,13 +10,6 @@ uvicorn>=0.20
 pydantic>=2.0
 networkx>=3.0
 
-# Zero-config on-device inference — `pip install -e ".[local]"`.
-# Compiles from source unless a wheel exists for your platform:
-#   pip install llama-cpp-python \
-#       --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
-# llama-cpp-python>=0.3
-# huggingface_hub>=0.20
-
 # Optional, only needed if you set PEARL_LLM_PROVIDER=claude or gemini:
 # anthropic>=0.30
 # google-generativeai>=0.5

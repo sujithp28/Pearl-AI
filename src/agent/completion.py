@@ -2,8 +2,9 @@
 Inline code completion for Pearl.
 
 Turns a cursor position into a single suggested continuation, using the
-autocomplete model tier (a small local model by default — see
-`src/llm/router.py`).
+autocomplete model tier (see `src/llm/router.py`). Off until
+`PEARL_AUTOCOMPLETE_PROVIDER` is set: every completion is a hosted API
+request, so it is opt-in rather than inherited from the chat provider.
 
 Why this is separate from the chat/planning path
 ------------------------------------------------
@@ -22,11 +23,10 @@ None of that is true of planning, so none of it belongs in the planner.
 
 Not implemented: fill-in-the-middle
 -----------------------------------
-The bundled model (Qwen2.5-*-Instruct) is not FIM-tuned — it has no
-`<|fim_prefix|>`/`<|fim_suffix|>` tokens to key on, so text after the
-cursor cannot be injected as true FIM context. `suffix` is still used,
-for overlap trimming and stop-sequence derivation, which are real wins;
-a Coder-tuned model would additionally allow proper FIM prompting.
+The provider interface has no fill-in-the-middle call, so text after the
+cursor cannot be sent as true FIM context. `suffix` is still used, for
+overlap trimming and stop-sequence derivation, which are real wins; a
+provider with a FIM endpoint could add it by overriding `complete_raw`.
 """
 
 from __future__ import annotations
@@ -119,6 +119,12 @@ class CompletionService:
         that cannot be produced returns an empty result with a reason,
         because a failed suggestion must never interrupt typing.
         """
+        if self._client is None:
+            from src.llm.router import autocomplete_configured
+
+            if not autocomplete_configured():
+                return CompletionResult("", declined_reason="not-configured")
+
         if not self._should_complete(prefix):
             return CompletionResult("", declined_reason="trivial-context")
 
